@@ -352,3 +352,13 @@ with pd.ExcelWriter(xlsx_b, engine="openpyxl") as writer:
                 if c.row > 4 and isinstance(c.value, (int, float)) and c.column >= 6:
                     c.number_format = "#,##0.00"
         for col in ws.columns:
+            max_len = max((len(str(cell.value or "")) for cell in col if cell.row >= 4), default=12)
+            ws.column_dimensions[col[0].column_letter].width = max(max_len + 4, 14)
+
+st.markdown("---")
+dl1, dl2 = st.columns(2)
+with dl1:
+    st.download_button("📥 Download Clean AutoCAD File (.DXF)", data=dxf_bytes, file_name="Sketch2CAD_IS_PRO_Clean.dxf", mime="application/dxf", type="primary", use_container_width=True)
+with dl2:
+    st.download_button("📊 Download Client-Ready QS Excel (.XLSX)", data=xlsx_b.getvalue(), file_name="Sketch2CAD_IS_PRO_QS_Estimate.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+
