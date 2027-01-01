@@ -113,4 +113,107 @@ with tab1:
     x_grids, y_grids = sorted(list(set(round(c[0], 1) for c in all_cols))), sorted(list(set(round(c[1], 1) for c in all_cols)))
     for i, gx in enumerate(x_grids):
         ax1.axvline(gx, color="#334155", ls="-.", lw=0.7); ax1.text(gx, max_y+0.9, chr(65+i), color="#38bdf8", fontsize=8, ha="center", bbox=dict(boxstyle="circle,pad=0.2", fc="#1e293b", ec="#38bdf8"))
-    for j, gy in enumerate(y_grids);
+    for j, gy in enumerate(y_grids):
+        ax1.axhline(gy, color="#334155", ls="-.", lw=0.7)
+        ax1.text(min_x-0.9, gy, str(j+1), color="#38bdf8", fontsize=8, ha="center", bbox=dict(boxstyle="circle,pad=0.2", fc="#1e293b", ec="#38bdf8"))
+    for _, r in df.iterrows():
+        x, y, w, d = float(r.get("X")), float(r.get("Y")), float(r.get("W")), float(r.get("D"))
+        ax1.add_patch(patches.Rectangle((x-0.115,y-0.115),w+0.23,d+0.23,lw=1.2,ec="#38bdf8",fc="none"))
+        ax1.add_patch(patches.Rectangle((x+0.115,y+0.115),max(0.1,w-0.23),max(0.1,d-0.23),lw=1.0,ec="#0284c7",fc="#1e293b",alpha=0.8))
+        ax1.text(x+w/2, y+d/2, f"{str(r.get('Room')).upper()}\n{w:.2f}m x {d:.2f}m", color="white", fontsize=7.5, ha="center", va="center", fontweight="bold")
+    for idx, (cx, cy) in enumerate(all_cols, 1):
+        clr = "#f43f5e" if idx <= len(p_cols) else "#10b981"
+        ax1.add_patch(patches.Rectangle((cx-footing_size/2,cy-footing_size/2),footing_size,footing_size,lw=0.9,ec="#facc15",fc="none",ls="--"))
+        ax1.add_patch(patches.Rectangle((cx-col_w/2,cy-col_d/2),col_w,col_d,lw=1.2,ec="white",fc=clr,zorder=5))
+        ax1.text(cx+0.16,cy+0.16,f"C{idx}",color="#fde047",fontsize=7,fontweight="bold",zorder=6)
+    ax1.set_xlim(min_x-1.5,max_x+1.2)
+    ax1.set_ylim(min_y-1.0,max_y+1.5)
+    ax1.set_aspect("equal")
+    ax1.tick_params(colors="#94a3b8",labelsize=7.5)
+    ax1.set_title("2D CENTERLINE & DOUBLE-WALL PLAN", color="#38bdf8", fontsize=9.5, fontweight="bold")
+
+    ax2 = fig.add_subplot(122, projection="3d")
+    ax2.set_facecolor("#0f172a")
+    for idx, (cx, cy) in enumerate(all_cols, 1):
+        clr = "#f43f5e" if idx <= len(p_cols) else "#10b981"
+        verts_f = (((cx-footing_size/2,cy-footing_size/2,-0.4),(cx+footing_size/2,cy-footing_size/2,-0.4),(cx+footing_size/2,cy+footing_size/2,-0.4),(cx-footing_size/2,cy+footing_size/2,-0.4)),((cx-footing_size/2,cy-footing_size/2,-0.05),(cx+footing_size/2,cy-footing_size/2,-0.05),(cx+footing_size/2,cy+footing_size/2,-0.05),(cx-footing_size/2,cy+footing_size/2,-0.05)))
+        ax2.add_collection3d(Poly3DCollection(verts_f, facecolors="#facc15", edgecolors="#ca8a04", alpha=0.6))
+        ax2.plot((cx,cx),(cy,cy),(0,total_h),color=clr,lw=4)
+    for fl in range(1, n_fl+1):
+        for a, b in seen:
+            ax2.plot((a[0],b[0]),(a[1],b[1]),(fl*story_h-0.38,fl*story_h-0.38),color="#c084fc",lw=2.2)
+    ax2.set_xlim(min_x-1,max_x+1)
+    ax2.set_ylim(min_y-1,max_y+1)
+    ax2.set_zlim(-0.5,total_h+0.5)
+    ax2.tick_params(colors="#94a3b8",labelsize=7.5)
+    ax2.xaxis.pane.fill = False
+    ax2.yaxis.pane.fill = False
+    ax2.zaxis.pane.fill = False
+    ax2.set_title(f"3D ISOMETRIC RCC FRAME (G+{n_fl-1})", color="#10b981", fontsize=9.5, fontweight="bold")
+    plt.tight_layout()
+    st.pyplot(fig)
+
+with tab2:
+    st.subheader("🏛️ Tributary Area & Axial Load Capacity Check (IS 456:2000)")
+    st.dataframe(col_check_df, use_container_width=True)
+
+with tab3:
+    st.subheader("1️⃣ Detailed Measurement Sheet (L × B × D)")
+    st.dataframe(meas_df, use_container_width=True)
+    st.subheader("2️⃣ Bar Bending Schedule (IS 2502)")
+    st.dataframe(bbs_df, use_container_width=True)
+    st.subheader("3️⃣ Abstract of Cost (TN PWD SOR)")
+    st.dataframe(abs_df, use_container_width=True)
+
+doc = ezdxf.new("R2010")
+msp = doc.modelspace()
+for name, c in (("A-WALL-OUTER",4),("A-WALL-INNER",3),("S-COLS",1),("S-FOOTINGS",2),("S-GRID",8),("A-TEXT-DIMS",7)):
+    doc.layers.add(name=name, color=c)
+for i, gx in enumerate(x_grids):
+    msp.add_line((gx,min_y-1.2),(gx,max_y+1.2),dxfattribs={"layer":"S-GRID"})
+    msp.add_circle((gx,max_y+1.55),0.32,dxfattribs={"layer":"S-GRID"})
+    gt = msp.add_text(chr(65+i),dxfattribs={"height":0.25,"layer":"A-TEXT-DIMS"})
+    gt.dxf.insert = (gx-0.1,max_y+1.43)
+for j, gy in enumerate(y_grids):
+    msp.add_line((min_x-1.2,gy),(max_x+1.2,gy),dxfattribs={"layer":"S-GRID"})
+    msp.add_circle((min_x-1.55,gy),0.32,dxfattribs={"layer":"S-GRID"})
+    gt = msp.add_text(str(j+1),dxfattribs={"height":0.25,"layer":"A-TEXT-DIMS"})
+    gt.dxf.insert = (min_x-1.65,gy-0.12)
+for _, r in df.iterrows():
+    x, y, w, d = float(r.get("X")), float(r.get("Y")), float(r.get("W")), float(r.get("D"))
+    msp.add_lwpolyline(((x-0.115,y-0.115),(x+w+0.115,y-0.115),(x+w+0.115,y+d+0.115),(x-0.115,y+d+0.115)),close=True,dxfattribs={"layer":"A-WALL-OUTER"})
+    msp.add_lwpolyline(((x+0.115,y+0.115),(x+w-0.115,y+0.115),(x+w-0.115,y+d-0.115),(x+0.115,y+d-0.115)),close=True,dxfattribs={"layer":"A-WALL-INNER"})
+    t1 = msp.add_text(str(r.get("Room")).upper(),dxfattribs={"height":0.22,"layer":"A-TEXT-DIMS"})
+    t1.dxf.insert = (x+w*0.22,y+d*0.54)
+    t2 = msp.add_text(f"{w:.2f}m x {d:.2f}m",dxfattribs={"height":0.18,"layer":"A-TEXT-DIMS"})
+    t2.dxf.insert = (x+w*0.24,y+d*0.36)
+msp.add_line((min_x,min_y-0.7),(max_x,min_y-0.7),dxfattribs={"layer":"A-TEXT-DIMS"})
+tw = msp.add_text(f"OVERALL WIDTH = {round(max_x-min_x,2):.2f} m",dxfattribs={"height":0.22,"layer":"A-TEXT-DIMS"})
+tw.dxf.insert = ((min_x+max_x)/2-1.5,min_y-1.05)
+td = msp.add_text(f"OVERALL DEPTH = {round(max_y-min_y,2):.2f} m",dxfattribs={"height":0.22,"layer":"A-TEXT-DIMS"})
+td.dxf.insert = (max_x+0.5,(min_y+max_y)/2)
+for idx, (cx, cy) in enumerate(all_cols, 1):
+    msp.add_lwpolyline(((cx-footing_size/2,cy-footing_size/2),(cx+footing_size/2,cy-footing_size/2),(cx+footing_size/2,cy+footing_size/2),(cx-footing_size/2,cy+footing_size/2)),close=True,dxfattribs={"layer":"S-FOOTINGS"})
+    c_pts = ((cx-col_w/2,cy-col_d/2),(cx+col_w/2,cy-col_d/2),(cx+col_w/2,cy+col_d/2),(cx-col_w/2,cy+col_d/2))
+    msp.add_lwpolyline(c_pts,close=True,dxfattribs={"layer":"S-COLS"})
+    hatch = msp.add_hatch(color=1,dxfattribs={"layer":"S-COLS"})
+    hatch.paths.add_polyline_path(c_pts,is_closed=True)
+    ct = msp.add_text(f"C{idx} ({int(col_w*1000)}x{int(col_d*1000)})",dxfattribs={"height":0.14,"layer":"A-TEXT-DIMS"})
+    ct.dxf.insert = (cx+col_w*0.7,cy+col_d*0.7)
+
+dxf_s = io.StringIO()
+doc.write(dxf_s)
+dxf_bytes = dxf_s.getvalue().encode("utf-8")
+
+xlsx_b = io.BytesIO()
+with pd.ExcelWriter(xlsx_b, engine="openpyxl") as writer:
+    meas_df.to_excel(writer, sheet_name="1_Measurement_Sheet", index=False)
+    bbs_df.to_excel(writer, sheet_name="2_Bar_Bending_Schedule", index=False)
+    abs_df.to_excel(writer, sheet_name="3_Abstract_of_Cost", index=False)
+
+st.markdown("---")
+dl1, dl2 = st.columns(2)
+with dl1:
+    st.download_button("📥 Download 6-Layer AutoCAD File (.DXF)", data=dxf_bytes, file_name="Sketch2CAD_IS_PRO_Layout.dxf", mime="application/dxf", type="primary", use_container_width=True)
+with dl2:
+    st.download_button("📊 Download 3-Sheet QS Excel Workbook (.XLSX)", data=xlsx_b.getvalue(), file_name="Sketch2CAD_IS_PRO_QS_Estimate.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
