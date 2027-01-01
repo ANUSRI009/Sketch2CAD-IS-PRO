@@ -7,8 +7,9 @@ import ezdxf, json, math, io
 from PIL import Image
 from google import genai
 from google.genai import types
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
-st.set_page_config(page_title="Sketch2CAD-IS PRO v4.1", page_icon="🏗️", layout="wide")
+st.set_page_config(page_title="Sketch2CAD-IS PRO v4.2", page_icon="🏗️", layout="wide")
 
 PRESETS = {
     "2BHK Standard Residence (7.8m x 7.6m)": (
@@ -33,8 +34,8 @@ PRESETS = {
     ),
 }
 
-st.title("🏗️ Sketch2CAD-IS PRO v4.1 — Structural CAD & QS Estimation Studio")
-st.caption("AI Vision Floor Plan Parser • Clean Double-Wall & Grid CAD (.DXF) • 3D Isometric RCC Framing • IS 456 Load Check • 3-Sheet Excel (.XLSX) | By Anusri R (B.E. Civil, SKCET)")
+st.title("🏗️ Sketch2CAD-IS PRO v4.2 — Structural CAD & QS Estimation Studio")
+st.caption("AI Vision Floor Plan Parser • Clean Double-Wall & Grid CAD (.DXF) • 3D Isometric RCC Framing • IS 456 Load Check • Client-Ready Excel (.XLSX) | By Anusri R (B.E. Civil, SKCET)")
 
 st.sidebar.header("⚙️ IS 456:2000 Settings")
 preset_choice = st.sidebar.selectbox("Building Preset", tuple(PRESETS.keys()))
@@ -127,6 +128,7 @@ area = round(sum(df["W"] * df["D"]), 2)
 w_len = round(sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in seen), 2)
 min_x, max_x = float(df["X"].min()), float((df["X"] + df["W"]).max())
 min_y, max_y = float(df["Y"].min()), float((df["Y"] + df["D"]).max())
+ov_w, ov_d = round(max_x - min_x, 2), round(max_y - min_y, 2)
 
 def filter_grid_lines(coords, min_gap=1.4):
     res = []
@@ -151,46 +153,51 @@ col_check_df = pd.DataFrame(col_rows)
 exc_l = round(footing_size + 0.3, 2)
 q_exc, q_pcc = round(n_cols * exc_l * exc_l * 1.5, 2), round(n_cols * exc_l * exc_l * 0.15, 2)
 q_ftg, q_col = round(n_cols * footing_size * footing_size * 0.45, 2), round(n_cols * col_w * col_d * (total_h + 1.35), 2)
-q_bm, q_slb = round(w_len * 0.23 * 0.45 * n_fl, 2), round(area * 0.15 * n_fl, 2)
-q_brk, q_pls = round(w_len * 0.23 * (story_h - 0.45) * n_fl, 2), round(w_len * 2 * story_h * n_fl, 2)
+q_bm, q_slb = round(w_len * 0.23 * 0.45 * n_fl, 2), round(ov_w * ov_d * 0.15 * n_fl, 2)
+q_brk_gross, q_brk_ded = round(w_len * 0.23 * (story_h - 0.45) * n_fl, 2), round(-1 * len(df) * 2.1 * 0.23 * n_fl, 2)
+q_brk = round(q_brk_gross + q_brk_ded, 2)
+q_pls_gross, q_pls_ded = round(w_len * 2 * story_h * n_fl, 2), round(-1 * len(df) * 2.1 * 2 * n_fl, 2)
+q_pls = round(q_pls_gross + q_pls_ded, 2)
 
 meas_df = pd.DataFrame((
-    (1, "Earthwork Excavation", n_cols, exc_l, exc_l, 1.5, q_exc, "cum"),
-    (2, "PCC (1:4:8) Bed", n_cols, exc_l, exc_l, 0.15, q_pcc, "cum"),
-    (3, f"RCC ({g_tag}) Footings", n_cols, footing_size, footing_size, 0.45, q_ftg, "cum"),
-    (4, f"RCC ({g_tag}) Columns", n_cols, col_w, col_d, round(total_h + 1.35, 2), q_col, "cum"),
-    (5, f"RCC ({g_tag}) Beams", n_fl, w_len, 0.23, 0.45, q_bm, "cum"),
-    (6, f"RCC ({g_tag}) Roof Slab", n_fl, round(math.sqrt(area), 2), round(math.sqrt(area), 2), 0.15, q_slb, "cum"),
-    (7, "Brick Masonry CM 1:6", n_fl, w_len, 0.23, round(story_h - 0.45, 2), q_brk, "cum"),
-    (8, "12mm Plastering CM 1:5", n_fl * 2, w_len, 1.0, story_h, q_pls, "sqm"),
-), columns=("Sl.No", "Description", "Nos", "L(m)", "B(m)", "D/H(m)", "Qty", "Unit"))
+    ("1.0", "Earthwork Excavation in Foundation Trenches (Hard Soil)", n_cols, exc_l, exc_l, 1.50, q_exc, "cum"),
+    ("2.0", "Plain Cement Concrete (PCC 1:4:8) Levelling Course", n_cols, exc_l, exc_l, 0.15, q_pcc, "cum"),
+    ("3.0", f"RCC ({g_tag}) in Isolated Pad Footings", n_cols, footing_size, footing_size, 0.45, q_ftg, "cum"),
+    ("4.0", f"RCC ({g_tag}) in Columns (Footing Top to Terrace)", n_cols, col_w, col_d, round(total_h + 1.35, 2), q_col, "cum"),
+    ("5.0", f"RCC ({g_tag}) in Plinth & Roof Beams (Centerline Grid)", n_fl, w_len, 0.23, 0.45, q_bm, "cum"),
+    ("6.0", f"RCC ({g_tag}) in Roof Slabs (150mm Thick Overall Footprint)", n_fl, ov_w, ov_d, 0.15, q_slb, "cum"),
+    ("7.1", "First Class Brick Masonry in CM (1:6) - Gross Wall", n_fl, w_len, 0.23, round(story_h - 0.45, 2), q_brk_gross, "cum"),
+    ("7.2", "Less: Deduction for Door & Window Openings (IS 1200)", n_fl, len(df), 0.23, 2.10, q_brk_ded, "cum"),
+    ("8.1", "12mm Cement Plastering in CM (1:5) - Both Faces Gross", n_fl * 2, w_len, 1.00, story_h, q_pls_gross, "sqm"),
+    ("8.2", "Less: Deduction for Openings in Plastering (IS 1200)", n_fl * 2, len(df), 1.00, 2.10, q_pls_ded, "sqm"),
+), columns=("Item No", "Description of Work (As per IS 1200)", "Nos", "Length (m)", "Breadth (m)", "Depth/Ht (m)", "Quantity", "Unit"))
 
 nf_b, nt_b = int(round((footing_size - 0.1) / 0.15)) + 1, int(round((total_h + 1.35) / 0.15)) + 1
 bbs_df = pd.DataFrame((
-    ("Footings", "F1 Mesh", 12, n_cols * nf_b * 2, round(footing_size + 0.08, 2), round(n_cols * nf_b * 2 * (footing_size + 0.08) * 0.889, 1)),
-    ("Columns", "C1 Main", 16, n_cols * 6, round(total_h + 1.95, 2), round(n_cols * 6 * (total_h + 1.95) * 1.58, 1)),
-    ("Columns", "C2 Ties", 8, n_cols * nt_b, round(2 * (col_w + col_d) + 0.16, 2), round(n_cols * nt_b * (2 * (col_w + col_d) + 0.16) * 0.395, 1)),
-    ("Beams", "B1 Bars", 12, n_fl * 4, round(w_len * 1.12, 2), round(n_fl * 4 * w_len * 1.12 * 0.889, 1)),
-    ("Slabs", "S1 Mesh", 10, n_fl, round(area * 12.5, 2), round(n_fl * area * 12.5 * 0.617, 1)),
-), columns=("Member", "Mark", "Dia(mm)", "Total Bars", "Cut Len(m)", "Steel Wt(kg)"))
+    ("Isolated Footings", "F1 (Bottom Mesh)", 12, n_cols * nf_b * 2, round(footing_size + 0.08, 2), round(n_cols * nf_b * 2 * (footing_size + 0.08) * 0.889, 1)),
+    ("RCC Columns", "C1 (Main Vertical)", 16, n_cols * 6, round(total_h + 1.95, 2), round(n_cols * 6 * (total_h + 1.95) * 1.58, 1)),
+    ("RCC Columns", "C2 (Lateral Ties)", 8, n_cols * nt_b, round(2 * (col_w + col_d) + 0.16, 2), round(n_cols * nt_b * (2 * (col_w + col_d) + 0.16) * 0.395, 1)),
+    ("Plinth & Roof Beams", "B1 (Top & Bottom)", 12, n_fl * 4, round(w_len * 1.12, 2), round(n_fl * 4 * w_len * 1.12 * 0.889, 1)),
+    ("RCC Roof Slabs", "S1 (Two-Way Mesh)", 10, n_fl, round(ov_w * ov_d * 12.5, 2), round(n_fl * ov_w * ov_d * 12.5 * 0.617, 1)),
+), columns=("Structural Member", "Bar Mark", "Dia (mm)", "Total Bars", "Cut Length (m)", "Total Weight (kg)"))
 
-tot_steel, tot_conc = round(bbs_df["Steel Wt(kg)"].sum(), 1), round(q_ftg + q_col + q_bm + q_slb, 2)
+tot_steel, tot_conc = round(bbs_df["Total Weight (kg)"].sum(), 1), round(q_ftg + q_col + q_bm + q_slb, 2)
 abs_items = [
-    (1, "Earthwork Excavation", q_exc, "cum", 380, round(q_exc * 380)),
-    (2, "PCC 1:4:8 Bed", q_pcc, "cum", 5400, round(q_pcc * 5400)),
-    (3, f"RCC ({g_tag}) Footings", q_ftg, "cum", round(7400 * rate_mult), round(q_ftg * 7400 * rate_mult)),
-    (4, f"RCC ({g_tag}) Columns", q_col, "cum", round(8600 * rate_mult), round(q_col * 8600 * rate_mult)),
-    (5, f"RCC ({g_tag}) Beams", q_bm, "cum", round(8400 * rate_mult), round(q_bm * 8400 * rate_mult)),
-    (6, f"RCC ({g_tag}) Slabs", q_slb, "cum", round(8100 * rate_mult), round(q_slb * 8100 * rate_mult)),
-    (7, "Fe550D TMT Rebar", tot_steel, "kg", 78, round(tot_steel * 78)),
-    (8, "Brick Masonry", q_brk, "cum", 6800, round(q_brk * 6800)),
-    (9, "Cement Plastering", q_pls, "sqm", 340, round(q_pls * 340)),
+    ("1", "Earthwork Excavation in Foundation", q_exc, "cum", 380, round(q_exc * 380)),
+    ("2", "PCC (1:4:8) Levelling Bed", q_pcc, "cum", 5400, round(q_pcc * 5400)),
+    ("3", f"RCC ({g_tag}) Isolated Footings (incl. Formwork)", q_ftg, "cum", round(7400 * rate_mult), round(q_ftg * 7400 * rate_mult)),
+    ("4", f"RCC ({g_tag}) Columns (incl. Shuttering)", q_col, "cum", round(8600 * rate_mult), round(q_col * 8600 * rate_mult)),
+    ("5", f"RCC ({g_tag}) Plinth & Roof Beams (incl. Formwork)", q_bm, "cum", round(8400 * rate_mult), round(q_bm * 8400 * rate_mult)),
+    ("6", f"RCC ({g_tag}) Roof Slabs (incl. Centering)", q_slb, "cum", round(8100 * rate_mult), round(q_slb * 8100 * rate_mult)),
+    ("7", "Fe550D TMT Steel Reinforcement (Cut, Bend & Tie)", tot_steel, "kg", 78, round(tot_steel * 78)),
+    ("8", "First Class Brick Masonry in CM (1:6) Net", q_brk, "cum", 6800, round(q_brk * 6800)),
+    ("9", "12mm Cement Plastering in CM (1:5) Net", q_pls, "sqm", 340, round(q_pls * 340)),
 ]
 sub_t = sum(r[5] for r in abs_items)
 cont = round(sub_t * 0.05)
 grand_t = sub_t + cont
-abs_items.extend((("-", "Sub-Total", "-", "-", "-", sub_t), ("-", "5% Contingencies", "-", "-", "-", cont), ("-", "GRAND TOTAL COST", "-", "-", "-", grand_t)))
-abs_df = pd.DataFrame(abs_items, columns=("Sl.No", "Item Description", "Qty", "Unit", "Rate(Rs)", "Amount(Rs)"))
+abs_items.extend((("", "Sub-Total Civil & Structural Works", None, "", None, sub_t), ("", "Add 5% Contingencies & Work-Charged Est.", None, "", None, cont), ("", "GRAND TOTAL ESTIMATED PROJECT COST", None, "", None, grand_t)))
+abs_df = pd.DataFrame(abs_items, columns=("Item No", "Description of Work", "Net Quantity", "Unit", "TN PWD Rate (Rs.)", "Amount (Rs.)"))
 st.markdown("---")
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("RCC Columns", f"{n_cols} Nos")
@@ -259,7 +266,7 @@ with tab2:
     st.dataframe(col_check_df, use_container_width=True)
 
 with tab3:
-    st.subheader("1️⃣ Detailed Measurement Sheet (L × B × D)")
+    st.subheader("1️⃣ Detailed Measurement Sheet (IS 1200 with Deductions)")
     st.dataframe(meas_df, use_container_width=True)
     st.subheader("2️⃣ Bar Bending Schedule (IS 2502)")
     st.dataframe(bbs_df, use_container_width=True)
@@ -293,9 +300,9 @@ for _, r in df.iterrows():
     t2.dxf.insert = (x + w * 0.22, y + d * 0.36)
 
 msp.add_line((min_x, min_y - 0.7), (max_x, min_y - 0.7), dxfattribs={"layer": "A-TEXT-DIMS"})
-tw = msp.add_text(f"OVERALL WIDTH = {round(max_x - min_x, 2):.2f} m", dxfattribs={"height": 0.20, "layer": "A-TEXT-DIMS"})
+tw = msp.add_text(f"OVERALL WIDTH = {ov_w:.2f} m", dxfattribs={"height": 0.20, "layer": "A-TEXT-DIMS"})
 tw.dxf.insert = ((min_x + max_x) / 2 - 1.4, min_y - 1.05)
-td = msp.add_text(f"OVERALL DEPTH = {round(max_y - min_y, 2):.2f} m", dxfattribs={"height": 0.20, "layer": "A-TEXT-DIMS"})
+td = msp.add_text(f"OVERALL DEPTH = {ov_d:.2f} m", dxfattribs={"height": 0.20, "layer": "A-TEXT-DIMS"})
 td.dxf.insert = (max_x + 0.5, (min_y + max_y) / 2)
 
 for idx, (cx, cy) in enumerate(all_cols, 1):
@@ -321,13 +328,27 @@ dxf_bytes = dxf_s.getvalue().encode("utf-8")
 
 xlsx_b = io.BytesIO()
 with pd.ExcelWriter(xlsx_b, engine="openpyxl") as writer:
-    meas_df.to_excel(writer, sheet_name="1_Measurement_Sheet", index=False)
-    bbs_df.to_excel(writer, sheet_name="2_Bar_Bending_Schedule", index=False)
-    abs_df.to_excel(writer, sheet_name="3_Abstract_of_Cost", index=False)
-
-st.markdown("---")
-dl1, dl2 = st.columns(2)
-with dl1:
-    st.download_button("📥 Download Clean AutoCAD File (.DXF)", data=dxf_bytes, file_name="Sketch2CAD_IS_PRO_Clean.dxf", mime="application/dxf", type="primary", use_container_width=True)
-with dl2:
-    st.download_button("📊 Download 3-Sheet QS Excel (.XLSX)", data=xlsx_b.getvalue(), file_name="Sketch2CAD_IS_PRO_QS_Estimate.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+    sheets = (
+        ("1_Measurement_Sheet", meas_df, "DETAILED QUANTITY MEASUREMENT SHEET (AS PER IS 1200)"),
+        ("2_Bar_Bending_Schedule", bbs_df, "BAR BENDING SCHEDULE - BBS (AS PER IS 2502)"),
+        ("3_Abstract_of_Cost", abs_df, "ABSTRACT OF ESTIMATED COST (TN PWD SCHEDULE OF RATES)"),
+    )
+    thin = Side(border_style="thin", color="CBD5E1")
+    bdr = Border(left=thin, right=thin, top=thin, bottom=thin)
+    for s_name, s_df, title_txt in sheets:
+        s_df.to_excel(writer, sheet_name=s_name, index=False, startrow=3)
+        ws = writer.sheets[s_name]
+        ws["A1"] = title_txt
+        ws["A1"].font = Font(bold=True, size=12, color="0F172A")
+        ws["A2"] = f"Project: Residential Building (G+{n_fl-1}) | Concrete: {g_tag} | Steel: Fe550D | Prepared by: Anusri R (B.E. Civil, SKCET)"
+        ws["A2"].font = Font(italic=True, size=9, color="475569")
+        for cell in ws[4]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="1E293B")
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+        for row in ws.iter_rows(min_row=4, max_row=ws.max_row, min_col=1, max_col=ws.max_column):
+            for c in row:
+                c.border = bdr
+                if c.row > 4 and isinstance(c.value, (int, float)) and c.column >= 6:
+                    c.number_format = "#,##0.00"
+        for col in ws.columns:
