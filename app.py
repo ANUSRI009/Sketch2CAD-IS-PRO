@@ -113,4 +113,4 @@ with tab1:
     x_grids, y_grids = sorted(list(set(round(c[0], 1) for c in all_cols))), sorted(list(set(round(c[1], 1) for c in all_cols)))
     for i, gx in enumerate(x_grids):
         ax1.axvline(gx, color="#334155", ls="-.", lw=0.7); ax1.text(gx, max_y+0.9, chr(65+i), color="#38bdf8", fontsize=8, ha="center", bbox=dict(boxstyle="circle,pad=0.2", fc="#1e293b", ec="#38bdf8"))
-    for j, gy in enumerate(y_grids):
+    for j, gy in enumerate(y_grids);
