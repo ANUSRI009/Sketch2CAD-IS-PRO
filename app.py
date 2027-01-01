@@ -167,3 +167,4 @@ tot_steel = round(bbs_df["Total Weight (kg)"].sum(), 1)
 abs_items = [
     (1, "Earthwork Excavation in Foundation", q_exc, "cum", 380, round(q_exc * 380)),
     (2, "PCC (1:4:8) Foundation Bed", q_pcc, "cum", 5400, round(q_pcc * 5400)),
+]
