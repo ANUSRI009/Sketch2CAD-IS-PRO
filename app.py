@@ -11,30 +11,10 @@ from google.genai import types
 st.set_page_config(page_title="Sketch2CAD-IS PRO v4.0", page_icon="🏗️", layout="wide")
 
 PRESETS = {
-    "2BHK Standard Residence (7.8m x 7.6m)": (
-        ("Living Hall", 0.0, 0.0, 4.8, 4.0),
-        ("Kitchen", 4.8, 0.0, 3.0, 3.0),
-        ("Utility", 4.8, 3.0, 3.0, 1.0),
-        ("Master Bedroom", 0.0, 4.0, 3.8, 3.6),
-        ("Bedroom 2", 3.8, 4.0, 4.0, 3.6),
-    ),
-    "3BHK Duplex Ground Floor (9.5m x 8.5m)": (
-        ("Grand Living", 0.0, 0.0, 5.5, 4.5),
-        ("Dining & Kitchen", 5.5, 0.0, 4.0, 4.5),
-        ("Guest Bedroom", 0.0, 4.5, 3.5, 4.0),
-        ("Master Suite", 3.5, 4.5, 4.2, 4.0),
-        ("Sit-out / Porch", 7.7, 4.5, 1.8, 4.0),
-    ),
-    "Compact 1BHK Smart Home (6.0m x 5.5m)": (
-        ("Living + Dining", 0.0, 0.0, 3.6, 3.0),
-        ("Open Kitchen", 3.6, 0.0, 2.4, 3.0),
-        ("Bedroom", 0.0, 3.0, 3.8, 2.5),
-        ("Attached Bath", 3.8, 3.0, 2.2, 2.5),
-    )
+    "2BHK Standard Residence (7.8m x 7.6m)": (("Living Hall",0.0,0.0,4.8,4.0),("Kitchen",4.8,0.0,3.0,3.0),("Utility",4.8,3.0,3.0,1.0),("Master Bedroom",0.0,4.0,3.8,3.6),("Bedroom 2",3.8,4.0,4.0,3.6)),
+    "3BHK Duplex Ground Floor (9.5m x 8.5m)": (("Grand Living",0.0,0.0,5.5,4.5),("Dining & Kitchen",5.5,0.0,4.0,4.5),("Guest Bedroom",0.0,4.5,3.5,4.0),("Master Suite",3.5,4.5,4.2,4.0),("Sit-out / Porch",7.7,4.5,1.8,4.0)),
+    "Compact 1BHK Smart Home (6.0m x 5.5m)": (("Living + Dining",0.0,0.0,3.6,3.0),("Open Kitchen",3.6,0.0,2.4,3.0),("Bedroom",0.0,3.0,3.8,2.5),("Attached Bath",3.8,3.0,2.2,2.5)),
 }
-
-def make_preset_df(name):
-    return pd.DataFrame(PRESETS.get(name), columns=("Room", "X", "Y", "W", "D"))
 
 st.title("🏗️ Sketch2CAD-IS PRO v4.0 — Structural CAD & QS Estimation Studio")
 st.caption("AI Vision Floor Plan Parser • 2D Centerline & 3D Isometric RCC Framing • IS 456:2000 Load Check • 6-Layer AutoCAD (.DXF) & 3-Sheet QS Excel (.XLSX) | Engineered by Anusri R (B.E. Civil, SKCET)")
@@ -42,7 +22,7 @@ st.caption("AI Vision Floor Plan Parser • 2D Centerline & 3D Isometric RCC Fra
 st.sidebar.header("⚙️ IS 456:2000 Design Settings")
 preset_choice = st.sidebar.selectbox("Load Building Preset", tuple(PRESETS.keys()))
 if "last_preset" not in st.session_state or st.session_state.get("last_preset") != preset_choice:
-    st.session_state["rooms_df"] = make_preset_df(preset_choice)
+    st.session_state["rooms_df"] = pd.DataFrame(PRESETS.get(preset_choice), columns=("Room", "X", "Y", "W", "D"))
     st.session_state["last_preset"] = preset_choice
 
 col_size = st.sidebar.selectbox("RCC Column Size (mm)", ("230 x 300", "230 x 380", "300 x 300", "300 x 450"))
@@ -51,19 +31,13 @@ n_fl = st.sidebar.selectbox("No. of Storeys (G+1 = 2)", (1, 2, 3), index=1)
 footing_size = st.sidebar.slider("Isolated Footing Size (m)", 1.0, 2.2, 1.2, 0.1)
 max_span = st.sidebar.slider("Max Safe Beam Span (IS 456, m)", 3.0, 5.5, 4.2, 0.1)
 story_h = st.sidebar.number_input("Floor-to-Floor Height (m)", 2.8, 4.2, 3.0, 0.1)
-
 st.sidebar.markdown("---")
-st.sidebar.subheader("🤖 AI Sketch Vision Key")
-api_key = st.sidebar.text_input("Gemini API Key (from https://google.com)", type="password")
+api_key = st.sidebar.text_input("🤖 Gemini API Key (For AI Sketch Upload)", type="password")
 
 def extract_ai_rooms(image, key):
     client = genai.Client(api_key=key.strip())
     prompt = 'You are a Senior Structural Engineer. Convert this hand-drawn floor plan sketch into a clean, strictly aligned rectangular grid of rooms (no overlapping rooms, snap shared walls to exact same X or Y coordinates, round all coordinates and dimensions to nearest 0.5m, minimum room width/depth 2.0m). Return ONLY a JSON array with exact keys: "Room", "X", "Y", "W", "D".'
-    res = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=(prompt, image),
-        config=types.GenerateContentConfig(response_mime_type="application/json")
-    )
+    res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=(prompt, image), config=types.GenerateContentConfig(response_mime_type="application/json"))
     return pd.DataFrame(json.loads(res.text))
 
 c1, c2 = st.columns((1, 1.5))
@@ -102,16 +76,12 @@ total_h = story_h * n_fl
 corners, segs = set(), []
 for _, r in df.iterrows():
     x, y, w, d = float(r.get("X")), float(r.get("Y")), float(r.get("W")), float(r.get("D"))
-    p0 = (round(x, 2), round(y, 2))
-    p1 = (round(x + w, 2), round(y, 2))
-    p2 = (round(x + w, 2), round(y + d, 2))
-    p3 = (round(x, 2), round(y + d, 2))
-    corners.update((p0, p1, p2, p3))
-    segs.extend(((p0, p1), (p1, p2), (p2, p3), (p3, p0)))
+    pts = ((round(x,2),round(y,2)), (round(x+w,2),round(y,2)), (round(x+w,2),round(y+d,2)), (round(x,2),round(y+d,2)))
+    corners.update(pts)
+    segs.extend(((pts[0],pts[1]), (pts[1],pts[2]), (pts[2],pts[3]), (pts[3],pts[0])))
 
-raw_cols = sorted(list(corners))
 p_cols = []
-for cx, cy in raw_cols:
+for cx, cy in sorted(list(corners)):
     if not any(math.hypot(cx - px, cy - py) < 0.65 for px, py in p_cols):
         p_cols.append((cx, cy))
 
@@ -173,19 +143,15 @@ n_ftg_bars = int(round((footing_size - 0.1) / 0.15)) + 1
 cl_ftg = round(footing_size - 0.1 + 0.18, 2)
 tl_ftg = round(n_cols * n_ftg_bars * 2 * cl_ftg, 2)
 wt_ftg = round(tl_ftg * (144 / 162), 1)
-
 cl_col = round(total_h + 1.35 + 0.60, 2)
 tl_col = round(n_cols * 6 * cl_col, 2)
 wt_col = round(tl_col * (256 / 162), 1)
-
 n_ties = int(round((total_h + 1.35) / 0.15)) + 1
 cl_tie = round(2 * (col_w + col_d) + 0.16, 2)
 tl_tie = round(n_cols * n_ties * cl_tie, 2)
 wt_tie = round(tl_tie * (64 / 162), 1)
-
 tl_bm = round(n_fl * 4 * w_len * 1.12, 2)
 wt_bm = round(tl_bm * (144 / 162), 1)
-
 tl_slb = round(n_fl * area * 12.5, 2)
 wt_slb = round(tl_slb * (100 / 162), 1)
 
@@ -195,4 +161,9 @@ bbs_df = pd.DataFrame((
     ("RCC Columns", "C2 (Lateral Ties)", 8, n_cols, n_ties, n_cols * n_ties, cl_tie, tl_tie, 0.395, wt_tie),
     ("Plinth & Roof Beams", "B1 (Top & Bottom)", 12, n_fl, 4, n_fl * 4, round(w_len * 1.12, 2), tl_bm, 0.889, wt_bm),
     ("RCC Roof Slabs", "S1 (Two-Way Mesh)", 10, n_fl, 1, n_fl, round(area * 12.5, 2), tl_slb, 0.617, wt_slb),
+), columns=("Member", "Bar Mark", "Dia (mm)", "Members", "Bars/Member", "Total Bars", "Cut Length (m)", "Total Length (m)", "Unit Wt (kg/m)", "Total Weight (kg)"))
+tot_steel = round(bbs_df["Total Weight (kg)"].sum(), 1)
 
+abs_items = [
+    (1, "Earthwork Excavation in Foundation", q_exc, "cum", 380, round(q_exc * 380)),
+    (2, "PCC (1:4:8) Foundation Bed", q_pcc, "cum", 5400, round(q_pcc * 5400)),
