@@ -93,8 +93,7 @@ for a, b in segs:
             pt = (round(a[0] + (b[0] - a[0]) * i / div, 2), round(a[1] + (b[1] - a[1]) * i / div, 2))
             if not any(math.hypot(pt[0] - qx, pt[1] - qy) < 0.65 for qx, qy in p_cols + i_cols): i_cols.append(pt)
 
-all_cols = p_cols + i_cols
-n_cols = len(all_cols)
+all_cols, n_cols = p_cols + i_cols, len(p_cols) + len(i_cols)
 area = round(sum(df["W"] * df["D"]), 2)
 w_len = round(sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in seen), 2)
 min_x, max_x = float(df["X"].min()), float((df["X"] + df["W"]).max())
@@ -102,13 +101,7 @@ min_y, max_y = float(df["Y"].min()), float((df["Y"] + df["D"]).max())
 
 Ag = (col_w * 1000) * (col_d * 1000)
 safe_pu = round((0.4 * fck * (0.985 * Ag) + 0.67 * 550 * (0.015 * Ag)) / 1000.0, 1)
-col_rows = []
-for idx, (cx, cy) in enumerate(all_cols, 1):
-    trib = round((area / n_cols) * (1.25 if idx <= len(p_cols) else 1.1), 2)
-    pu = round(trib * 12.5 * n_fl, 1)
-    util = round((pu / safe_pu) * 100, 1)
-    col_rows.append({"Col ID": f"C{idx}", "Coord (m)": f"({cx}, {cy})", "Trib Area (m²)": trib, "Factored Load Pu (kN)": pu, "Safe Capacity (kN)": safe_pu, "Utilization %": util, "Status": "SAFE" if util <= 95 else "RESIZE"})
-col_check_df = pd.DataFrame(col_rows)
+col_check_df = pd.DataFrame([{"Col ID": f"C{i}", "Coord (m)": f"({cx}, {cy})", "Trib Area (m²)": round((area/n_cols)*(1.25 if i<=len(p_cols) else 1.1),2), "Factored Load Pu (kN)": round((area/n_cols)*(1.25 if i<=len(p_cols) else 1.1)*12.5*n_fl,1), "Safe Capacity (kN)": safe_pu, "Utilization %": round(((area/n_cols)*(1.25 if i<=len(p_cols) else 1.1)*12.5*n_fl/safe_pu)*100,1), "Status": "SAFE" if ((area/n_cols)*(1.25 if i<=len(p_cols) else 1.1)*12.5*n_fl/safe_pu)*100<=95 else "RESIZE"} for i, (cx, cy) in enumerate(all_cols, 1)])
 
 exc_l, exc_b = round(footing_size + 0.3, 2), round(footing_size + 0.3, 2)
 q_exc, q_pcc = round(n_cols * exc_l * exc_b * 1.50, 2), round(n_cols * exc_l * exc_b * 0.15, 2)
@@ -117,14 +110,14 @@ q_bm, q_slb = round(w_len * 0.23 * 0.45 * n_fl, 2), round(area * 0.15 * n_fl, 2)
 q_brk, q_pls = round(w_len * 0.23 * (story_h - 0.45) * n_fl, 2), round(w_len * 2 * story_h * n_fl, 2)
 
 meas_df = pd.DataFrame((
-    (1, "Earthwork Excavation in Foundation Trenches", n_cols, exc_l, exc_b, 1.50, q_exc, "cum"),
-    (2, "Plain Cement Concrete (PCC 1:4:8) Bed below Footings", n_cols, exc_l, exc_b, 0.15, q_pcc, "cum"),
-    (3, f"RCC ({g_tag}) in Isolated Pad Footings", n_cols, footing_size, footing_size, 0.45, q_ftg, "cum"),
-    (4, f"RCC ({g_tag}) in Columns (Footing Top to Terrace)", n_cols, col_w, col_d, round(total_h + 1.35, 2), q_col, "cum"),
-    (5, f"RCC ({g_tag}) in Plinth & Roof Beams", n_fl, w_len, 0.23, 0.45, q_bm, "cum"),
-    (6, f"RCC ({g_tag}) in Roof Slabs (150mm thick)", n_fl, round(math.sqrt(area), 2), round(math.sqrt(area), 2), 0.15, q_slb, "cum"),
-    (7, "First Class Brick Masonry in CM (1:6) Superstructure", n_fl, w_len, 0.23, round(story_h - 0.45, 2), q_brk, "cum"),
-    (8, "Cement Plastering 12mm thick in CM (1:5) Internal & External", n_fl * 2, w_len, 1.00, story_h, q_pls, "sqm"),
+    (1, "Earthwork Excavation in Foundation", n_cols, exc_l, exc_b, 1.50, q_exc, "cum"),
+    (2, "PCC (1:4:8) Bed below Footings", n_cols, exc_l, exc_b, 0.15, q_pcc, "cum"),
+    (3, f"RCC ({g_tag}) Isolated Footings", n_cols, footing_size, footing_size, 0.45, q_ftg, "cum"),
+    (4, f"RCC ({g_tag}) Columns", n_cols, col_w, col_d, round(total_h + 1.35, 2), q_col, "cum"),
+    (5, f"RCC ({g_tag}) Plinth & Roof Beams", n_fl, w_len, 0.23, 0.45, q_bm, "cum"),
+    (6, f"RCC ({g_tag}) Roof Slabs (150mm)", n_fl, round(math.sqrt(area), 2), round(math.sqrt(area), 2), 0.15, q_slb, "cum"),
+    (7, "Brick Masonry in CM (1:6)", n_fl, w_len, 0.23, round(story_h - 0.45, 2), q_brk, "cum"),
+    (8, "12mm Cement Plastering in CM (1:5)", n_fl * 2, w_len, 1.00, story_h, q_pls, "sqm"),
 ), columns=("Sl.No", "Description of Work", "Nos", "Length (m)", "Breadth (m)", "Depth/Ht (m)", "Quantity", "Unit"))
 
 n_ftg_bars = int(round((footing_size - 0.1) / 0.15)) + 1
@@ -142,16 +135,17 @@ tl_bm, wt_bm = round(n_fl * 4 * w_len * 1.12, 2), round(n_fl * 4 * w_len * 1.12 
 tl_slb, wt_slb = round(n_fl * area * 12.5, 2), round(n_fl * area * 12.5 * (100 / 162), 1)
 
 bbs_df = pd.DataFrame((
-    ("Isolated Footings", "F1 (Bottom Mesh)", 12, n_cols, n_ftg_bars * 2, n_cols * n_ftg_bars * 2, cl_ftg, tl_ftg, 0.889, wt_ftg),
-    ("RCC Columns", "C1 (Main Vertical)", 16, n_cols, 6, n_cols * 6, cl_col, tl_col, 1.580, wt_col),
-    ("RCC Columns", "C2 (Lateral Ties)", 8, n_cols, n_ties, n_cols * n_ties, cl_tie, tl_tie, 0.395, wt_tie),
-    ("Plinth & Roof Beams", "B1 (Top & Bottom)", 12, n_fl, 4, n_fl * 4, round(w_len * 1.12, 2), tl_bm, 0.889, wt_bm),
-    ("RCC Roof Slabs", "S1 (Two-Way Mesh)", 10, n_fl, 1, n_fl, round(area * 12.5, 2), tl_slb, 0.617, wt_slb),
-), columns=("Member", "Bar Mark", "Dia (mm)", "Members", "Bars/Member", "Total Bars", "Cut Length (m)", "Total Length (m)", "Unit Wt (kg/m)", "Total Weight (kg)"))
-tot_steel = round(bbs_df["Total Weight (kg)"].sum(), 1)
+    ("Isolated Footings", "F1 Mesh", 12, n_cols, n_ftg_bars * 2, n_cols * n_ftg_bars * 2, cl_ftg, tl_ftg, 0.889, wt_ftg),
+    ("RCC Columns", "C1 Main", 16, n_cols, 6, n_cols * 6, cl_col, tl_col, 1.580, wt_col),
+    ("RCC Columns", "C2 Ties", 8, n_cols, n_ties, n_cols * n_ties, cl_tie, tl_tie, 0.395, wt_tie),
+    ("Plinth & Roof Beams", "B1 Bars", 12, n_fl, 4, n_fl * 4, round(w_len * 1.12, 2), tl_bm, 0.889, wt_bm),
+    ("RCC Roof Slabs", "S1 Mesh", 10, n_fl, 1, n_fl, round(area * 12.5, 2), tl_slb, 0.617, wt_slb),
+), columns=("Member", "Mark", "Dia(mm)", "Members", "Bars/Mem", "Total Bars", "Cut Len(m)", "Tot Len(m)", "Unit Wt", "Total Wt(kg)"))
+tot_steel = round(bbs_df["Total Wt(kg)"].sum(), 1)
 
 abs_items = [
-    (1, "Earthwork Excavation in Foundation", q_exc, "cum", 380, round(q_exc * 380)),
-    (2, "PCC (1:4:8) Foundation Bed", q_pcc, "cum", 5400, round(q_pcc * 5400)),
-    (3, f"RCC ({g_tag}) Footings (incl. Formwork)", q_ftg, "cum", round(7400 * rate_mult), round(q_ftg * 7400 * rate_mult)),
-]
+    (1, "Earthwork Excavation", q_exc, "cum", 380, round(q_exc * 380)),
+    (2, "PCC (1:4:8) Bed", q_pcc, "cum", 5400, round(q_pcc * 5400)),
+    (3, f"RCC ({g_tag}) Footings", q_ftg, "cum", round(7400 * rate_mult), round(q_ftg * 7400 * rate_mult)),
+    (4, f"RCC ({g_tag}) Columns", q_col, "cum", round(8600 * rate_mult), round(q_col * 8600 * rate_mult)),
+    (5, f"RCC ({g_tag}) Beams", q_bm, "cum", round(8400 * rate_mult), round(q_bm * 8400 * rate_mult)),]
