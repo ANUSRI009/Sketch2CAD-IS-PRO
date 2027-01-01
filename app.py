@@ -154,3 +154,4 @@ abs_items = [
     (1, "Earthwork Excavation in Foundation", q_exc, "cum", 380, round(q_exc * 380)),
     (2, "PCC (1:4:8) Foundation Bed", q_pcc, "cum", 5400, round(q_pcc * 5400)),
     (3, f"RCC ({g_tag}) Footings (incl. Formwork)", q_ftg, "cum", round(7400 * rate_mult), round(q_ftg * 7400 * rate_mult)),
+]
