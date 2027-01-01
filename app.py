@@ -171,7 +171,6 @@ meas_df = pd.DataFrame((
     ("8.1", "12mm Cement Plastering in CM (1:5) - Both Faces Gross", n_fl * 2, w_len, 1.00, story_h, q_pls_gross, "sqm"),
     ("8.2", "Less: Deduction for Openings in Plastering (IS 1200)", n_fl * 2, len(df), 1.00, 2.10, q_pls_ded, "sqm"),
 ), columns=("Item No", "Description of Work (As per IS 1200)", "Nos", "Length (m)", "Breadth (m)", "Depth/Ht (m)", "Quantity", "Unit"))
-
 nf_b, nt_b = int(round((footing_size - 0.1) / 0.15)) + 1, int(round((total_h + 1.35) / 0.15)) + 1
 bbs_df = pd.DataFrame((
     ("Isolated Footings", "F1 (Bottom Mesh)", 12, n_cols * nf_b * 2, round(footing_size + 0.08, 2), round(n_cols * nf_b * 2 * (footing_size + 0.08) * 0.889, 1)),
@@ -198,6 +197,7 @@ cont = round(sub_t * 0.05)
 grand_t = sub_t + cont
 abs_items.extend((("", "Sub-Total Civil & Structural Works", None, "", None, sub_t), ("", "Add 5% Contingencies & Work-Charged Est.", None, "", None, cont), ("", "GRAND TOTAL ESTIMATED PROJECT COST", None, "", None, grand_t)))
 abs_df = pd.DataFrame(abs_items, columns=("Item No", "Description of Work", "Net Quantity", "Unit", "TN PWD Rate (Rs.)", "Amount (Rs.)"))
+
 st.markdown("---")
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("RCC Columns", f"{n_cols} Nos")
@@ -239,7 +239,6 @@ with tab1:
     ax1.set_aspect("equal")
     ax1.tick_params(colors="#94a3b8", labelsize=7.5)
     ax1.set_title("2D CENTERLINE & DOUBLE-WALL PLAN", color="#38bdf8", fontsize=9.5, fontweight="bold")
-
     ax2 = fig.add_subplot(122, projection="3d")
     ax2.set_facecolor("#0f172a")
     for idx, (cx, cy) in enumerate(all_cols, 1):
@@ -367,3 +366,30 @@ with pd.ExcelWriter(xlsx_b, engine="openpyxl") as writer:
         ("3_Abstract_of_Cost", abs_df, "ABSTRACT OF ESTIMATED COST (TN PWD SCHEDULE OF RATES)"),
     )
     thin = Side(border_style="thin", color="CBD5E1")
+    bdr = Border(left=thin, right=thin, top=thin, bottom=thin)
+    for s_name, s_df, title_txt in sheets:
+        s_df.to_excel(writer, sheet_name=s_name, index=False, startrow=3)
+        ws = writer.sheets[s_name]
+        ws["A1"] = title_txt
+        ws["A1"].font = Font(bold=True, size=12, color="0F172A")
+        ws["A2"] = f"Project: Residential Building (G+{n_fl-1}) | Concrete: {g_tag} | Steel: Fe550D | Prepared by: Anusri R (B.E. Civil, SKCET)"
+        ws["A2"].font = Font(italic=True, size=9, color="475569")
+        for cell in ws[4]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="1E293B")
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+        for row in ws.iter_rows(min_row=4, max_row=ws.max_row, min_col=1, max_col=ws.max_column):
+            for c in row:
+                c.border = bdr
+                if c.row > 4 and isinstance(c.value, (int, float)) and c.column >= 6:
+                    c.number_format = "#,##0.00"
+        for col in ws.columns:
+            max_len = max((len(str(cell.value or "")) for cell in col if cell.row >= 4), default=12)
+            ws.column_dimensions[col[0].column_letter].width = max(max_len + 4, 14)
+
+st.markdown("---")
+dl1, dl2 = st.columns(2)
+with dl1:
+    st.download_button("📥 Download Clean AutoCAD File (.DXF)", data=dxf_bytes, file_name="Sketch2CAD_IS_PRO_Clean.dxf", mime="application/dxf", type="primary", use_container_width=True)
+with dl2:
+    st.download_button("📊 Download Client-Ready QS Excel (.XLSX)", data=xlsx_b.getvalue(), file_name="Sketch2CAD_IS_PRO_QS_Estimate.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
