@@ -21,7 +21,7 @@ st.caption("AI Vision Floor Plan Parser • 2D Centerline & 3D Isometric RCC Fra
 
 st.sidebar.header("⚙️ IS 456:2000 Design Settings")
 preset_choice = st.sidebar.selectbox("Load Building Preset", tuple(PRESETS.keys()))
-if "last_preset" not in st.session_state or st.session_state.get("last_preset") != preset_choice:
+if st.session_state.get("last_preset") != preset_choice:
     st.session_state["rooms_df"] = pd.DataFrame(PRESETS.get(preset_choice), columns=("Room", "X", "Y", "W", "D"))
     st.session_state["last_preset"] = preset_choice
 
@@ -48,30 +48,26 @@ with c1:
         pil_img = Image.open(up_img)
         st.image(pil_img, caption="Hand-Drawn Sketch", use_container_width=True)
         if st.button("🤖 Extract Aligned Room Grid (AI Vision)", type="primary", use_container_width=True):
-            if not api_key.strip():
-                st.error("Please paste your Gemini API Key in the left sidebar first!")
+            if not api_key.strip(): st.error("Please paste your Gemini API Key in the left sidebar first!")
             else:
                 with st.spinner("AI Vision reading room boundaries & snapping grid..."):
                     try:
                         st.session_state["rooms_df"] = extract_ai_rooms(pil_img, api_key)
                         st.success("Rooms extracted & grid-aligned!")
-                    except Exception as e:
-                        st.error(f"AI Error: {e}")
+                    except Exception as e: st.error(f"AI Error: {e}")
 
 with c2:
     st.subheader("2️⃣ Room Coordinates & Dimensions (Editable)")
     st.caption("Edit any value below—all CAD drawings, column grids, BBS, and Excel estimates update live.")
     df = st.data_editor(st.session_state.get("rooms_df"), num_rows="dynamic", use_container_width=True)
 
-for col_name in ("X", "Y", "W", "D"):
-    df[col_name] = pd.to_numeric(df[col_name], errors="coerce")
+for c in ("X", "Y", "W", "D"): df[c] = pd.to_numeric(df[c], errors="coerce")
 df = df.dropna()
 
-col_w = int(col_size.split(" x ").pop(0)) / 1000.0
-col_d = int(col_size.split(" x ").pop(1)) / 1000.0
+col_w, col_d = int(col_size.split(" x ").pop(0)) / 1000.0, int(col_size.split(" x ").pop(1)) / 1000.0
 fck = int(concrete_grade.split().pop(0).replace("M", ""))
 rate_mult = {20: 1.0, 25: 1.08, 30: 1.16}.get(fck, 1.0)
-total_h = story_h * n_fl
+total_h, g_tag = story_h * n_fl, concrete_grade.split().pop(0)
 
 corners, segs = set(), []
 for _, r in df.iterrows():
@@ -82,14 +78,12 @@ for _, r in df.iterrows():
 
 p_cols = []
 for cx, cy in sorted(list(corners)):
-    if not any(math.hypot(cx - px, cy - py) < 0.65 for px, py in p_cols):
-        p_cols.append((cx, cy))
+    if not any(math.hypot(cx - px, cy - py) < 0.65 for px, py in p_cols): p_cols.append((cx, cy))
 
 i_cols, alerts, seen = [], [], set()
 for a, b in segs:
     edge = tuple(sorted((a, b)))
-    if edge in seen:
-        continue
+    if edge in seen: continue
     seen.add(edge)
     span = math.hypot(b[0] - a[0], b[1] - a[1])
     if span > max_span:
@@ -97,8 +91,7 @@ for a, b in segs:
         alerts.append(f"Span {span:.2f}m ({edge[0]} to {edge[1]}) > {max_span}m -> Inserted {div-1} intermediate column(s)")
         for i in range(1, div):
             pt = (round(a[0] + (b[0] - a[0]) * i / div, 2), round(a[1] + (b[1] - a[1]) * i / div, 2))
-            if not any(math.hypot(pt[0] - qx, pt[1] - qy) < 0.65 for qx, qy in p_cols + i_cols):
-                i_cols.append(pt)
+            if not any(math.hypot(pt[0] - qx, pt[1] - qy) < 0.65 for qx, qy in p_cols + i_cols): i_cols.append(pt)
 
 all_cols = p_cols + i_cols
 n_cols = len(all_cols)
@@ -117,19 +110,14 @@ for idx, (cx, cy) in enumerate(all_cols, 1):
     col_rows.append({"Col ID": f"C{idx}", "Coord (m)": f"({cx}, {cy})", "Trib Area (m²)": trib, "Factored Load Pu (kN)": pu, "Safe Capacity (kN)": safe_pu, "Utilization %": util, "Status": "SAFE" if util <= 95 else "RESIZE"})
 col_check_df = pd.DataFrame(col_rows)
 
-exc_l, exc_b, exc_d = round(footing_size + 0.3, 2), round(footing_size + 0.3, 2), 1.50
-q_exc = round(n_cols * exc_l * exc_b * exc_d, 2)
-q_pcc = round(n_cols * exc_l * exc_b * 0.15, 2)
-q_ftg = round(n_cols * footing_size * footing_size * 0.45, 2)
-q_col = round(n_cols * col_w * col_d * (total_h + 1.35), 2)
-q_bm = round(w_len * 0.23 * 0.45 * n_fl, 2)
-q_slb = round(area * 0.15 * n_fl, 2)
-q_brk = round(w_len * 0.23 * (story_h - 0.45) * n_fl, 2)
-q_pls = round(w_len * 2 * story_h * n_fl, 2)
-g_tag = concrete_grade.split().pop(0)
+exc_l, exc_b = round(footing_size + 0.3, 2), round(footing_size + 0.3, 2)
+q_exc, q_pcc = round(n_cols * exc_l * exc_b * 1.50, 2), round(n_cols * exc_l * exc_b * 0.15, 2)
+q_ftg, q_col = round(n_cols * footing_size * footing_size * 0.45, 2), round(n_cols * col_w * col_d * (total_h + 1.35), 2)
+q_bm, q_slb = round(w_len * 0.23 * 0.45 * n_fl, 2), round(area * 0.15 * n_fl, 2)
+q_brk, q_pls = round(w_len * 0.23 * (story_h - 0.45) * n_fl, 2), round(w_len * 2 * story_h * n_fl, 2)
 
 meas_df = pd.DataFrame((
-    (1, "Earthwork Excavation in Foundation Trenches", n_cols, exc_l, exc_b, exc_d, q_exc, "cum"),
+    (1, "Earthwork Excavation in Foundation Trenches", n_cols, exc_l, exc_b, 1.50, q_exc, "cum"),
     (2, "Plain Cement Concrete (PCC 1:4:8) Bed below Footings", n_cols, exc_l, exc_b, 0.15, q_pcc, "cum"),
     (3, f"RCC ({g_tag}) in Isolated Pad Footings", n_cols, footing_size, footing_size, 0.45, q_ftg, "cum"),
     (4, f"RCC ({g_tag}) in Columns (Footing Top to Terrace)", n_cols, col_w, col_d, round(total_h + 1.35, 2), q_col, "cum"),
@@ -150,10 +138,8 @@ n_ties = int(round((total_h + 1.35) / 0.15)) + 1
 cl_tie = round(2 * (col_w + col_d) + 0.16, 2)
 tl_tie = round(n_cols * n_ties * cl_tie, 2)
 wt_tie = round(tl_tie * (64 / 162), 1)
-tl_bm = round(n_fl * 4 * w_len * 1.12, 2)
-wt_bm = round(tl_bm * (144 / 162), 1)
-tl_slb = round(n_fl * area * 12.5, 2)
-wt_slb = round(tl_slb * (100 / 162), 1)
+tl_bm, wt_bm = round(n_fl * 4 * w_len * 1.12, 2), round(n_fl * 4 * w_len * 1.12 * (144 / 162), 1)
+tl_slb, wt_slb = round(n_fl * area * 12.5, 2), round(n_fl * area * 12.5 * (100 / 162), 1)
 
 bbs_df = pd.DataFrame((
     ("Isolated Footings", "F1 (Bottom Mesh)", 12, n_cols, n_ftg_bars * 2, n_cols * n_ftg_bars * 2, cl_ftg, tl_ftg, 0.889, wt_ftg),
@@ -167,4 +153,4 @@ tot_steel = round(bbs_df["Total Weight (kg)"].sum(), 1)
 abs_items = [
     (1, "Earthwork Excavation in Foundation", q_exc, "cum", 380, round(q_exc * 380)),
     (2, "PCC (1:4:8) Foundation Bed", q_pcc, "cum", 5400, round(q_pcc * 5400)),
-]
+    (3, f"RCC ({g_tag}) Footings (incl. Formwork)", q_ftg, "cum", round(7400 * rate_mult), round(q_ftg * 7400 * rate_mult)),
