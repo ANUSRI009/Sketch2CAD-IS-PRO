@@ -9,7 +9,7 @@ from google import genai
 from google.genai import types
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
-st.set_page_config(page_title="Sketch2CAD-IS PRO v4.2", page_icon="🏗️", layout="wide")
+st.set_page_config(page_title="Sketch2CAD-IS PRO v4.3", page_icon="🏗️", layout="wide")
 
 PRESETS = {
     "2BHK Standard Residence (7.8m x 7.6m)": (
@@ -34,8 +34,8 @@ PRESETS = {
     ),
 }
 
-st.title("🏗️ Sketch2CAD-IS PRO v4.2 — Structural CAD & QS Estimation Studio")
-st.caption("AI Vision Floor Plan Parser • Clean Double-Wall & Grid CAD (.DXF) • 3D Isometric RCC Framing • IS 456 Load Check • Client-Ready Excel (.XLSX) | By Anusri R (B.E. Civil, SKCET)")
+st.title("🏗️ Sketch2CAD-IS PRO v4.3 — Structural CAD & QS Estimation Studio")
+st.caption("AI Vision Floor Plan Parser • Ruled Tables & Arial CAD (.DXF) • 3D Isometric RCC Framing • IS 456 Load Check • Client-Ready Excel (.XLSX) | By Anusri R (B.E. Civil, SKCET)")
 
 st.sidebar.header("⚙️ IS 456:2000 Settings")
 preset_choice = st.sidebar.selectbox("Building Preset", tuple(PRESETS.keys()))
@@ -274,36 +274,51 @@ with tab3:
     st.dataframe(abs_df, use_container_width=True)
 
 doc = ezdxf.new("R2010")
+doc.styles.new("PRO_STYLE", dxfattribs={"font": "arial.ttf"})
 msp = doc.modelspace()
-for name, c in (("A-WALL-OUTER", 4), ("A-WALL-INNER", 3), ("S-COLS", 1), ("S-FOOTINGS", 2), ("S-GRID", 8), ("A-TEXT-DIMS", 7)):
+for name, c in (("A-WALL-OUTER", 4), ("A-WALL-INNER", 3), ("S-COLS", 1), ("S-FOOTINGS", 2), ("S-GRID", 8), ("A-TEXT-DIMS", 7), ("A-TITLE-BLOCK", 5)):
     doc.layers.add(name=name, color=c)
+
+def add_cad_text(txt, pos, h=0.18, layer="A-TEXT-DIMS"):
+    t = msp.add_text(txt, dxfattribs={"height": h, "layer": layer, "style": "PRO_STYLE"})
+    t.dxf.insert = pos
+    return t
+
+def draw_cad_table(x0, y0, col_widths, rows_data, row_h=0.45, txt_h=0.14):
+    tot_w = sum(col_widths)
+    tot_h = len(rows_data) * row_h
+    msp.add_lwpolyline(((x0, y0), (x0 + tot_w, y0), (x0 + tot_w, y0 - tot_h), (x0, y0 - tot_h)), close=True, dxfattribs={"layer": "A-TITLE-BLOCK"})
+    for r_idx, row in enumerate(rows_data):
+        ry = y0 - r_idx * row_h
+        if r_idx > 0:
+            msp.add_line((x0, ry), (x0 + tot_w, ry), dxfattribs={"layer": "A-TITLE-BLOCK"})
+        cx = x0
+        for c_idx, val in enumerate(row):
+            if r_idx == 0 and c_idx > 0:
+                msp.add_line((cx, y0), (cx, y0 - tot_h), dxfattribs={"layer": "A-TITLE-BLOCK"})
+            add_cad_text(str(val), (cx + 0.12, ry - row_h * 0.68), h=txt_h, layer="A-TEXT-DIMS")
+            cx += col_widths[c_idx]
 
 for i, gx in enumerate(x_grids):
     msp.add_line((gx, min_y - 1.0), (gx, max_y + 1.0), dxfattribs={"layer": "S-GRID"})
     msp.add_circle((gx, max_y + 1.45), 0.30, dxfattribs={"layer": "S-GRID"})
-    gt = msp.add_text(chr(65 + i), dxfattribs={"height": 0.22, "layer": "A-TEXT-DIMS"})
-    gt.dxf.insert = (gx - 0.08, max_y + 1.34)
+    add_cad_text(chr(65 + i), (gx - 0.09, max_y + 1.35), h=0.22)
 
 for j, gy in enumerate(y_grids):
     msp.add_line((min_x - 1.0, gy), (max_x + 1.0, gy), dxfattribs={"layer": "S-GRID"})
     msp.add_circle((min_x - 1.45, gy), 0.30, dxfattribs={"layer": "S-GRID"})
-    gt = msp.add_text(str(j + 1), dxfattribs={"height": 0.22, "layer": "A-TEXT-DIMS"})
-    gt.dxf.insert = (min_x - 1.53, gy - 0.11)
+    add_cad_text(str(j + 1), (min_x - 1.54, gy - 0.10), h=0.22)
 
 for _, r in df.iterrows():
     x, y, w, d = float(r.get("X")), float(r.get("Y")), float(r.get("W")), float(r.get("D"))
     msp.add_lwpolyline(((x - 0.115, y - 0.115), (x + w + 0.115, y - 0.115), (x + w + 0.115, y + d + 0.115), (x - 0.115, y + d + 0.115)), close=True, dxfattribs={"layer": "A-WALL-OUTER"})
     msp.add_lwpolyline(((x + 0.115, y + 0.115), (x + w - 0.115, y + 0.115), (x + w - 0.115, y + d - 0.115), (x + 0.115, y + d - 0.115)), close=True, dxfattribs={"layer": "A-WALL-INNER"})
-    t1 = msp.add_text(str(r.get("Room")).upper(), dxfattribs={"height": 0.18, "layer": "A-TEXT-DIMS"})
-    t1.dxf.insert = (x + w * 0.20, y + d * 0.54)
-    t2 = msp.add_text(f"{w:.2f}m x {d:.2f}m", dxfattribs={"height": 0.15, "layer": "A-TEXT-DIMS"})
-    t2.dxf.insert = (x + w * 0.22, y + d * 0.36)
+    add_cad_text(str(r.get("Room")).upper(), (x + w * 0.18, y + d * 0.55), h=0.19)
+    add_cad_text(f"{w:.2f}m x {d:.2f}m", (x + w * 0.20, y + d * 0.36), h=0.15)
 
-msp.add_line((min_x, min_y - 0.7), (max_x, min_y - 0.7), dxfattribs={"layer": "A-TEXT-DIMS"})
-tw = msp.add_text(f"OVERALL WIDTH = {ov_w:.2f} m", dxfattribs={"height": 0.20, "layer": "A-TEXT-DIMS"})
-tw.dxf.insert = ((min_x + max_x) / 2 - 1.4, min_y - 1.05)
-td = msp.add_text(f"OVERALL DEPTH = {ov_d:.2f} m", dxfattribs={"height": 0.20, "layer": "A-TEXT-DIMS"})
-td.dxf.insert = (max_x + 0.5, (min_y + max_y) / 2)
+msp.add_line((min_x, min_y - 0.75), (max_x, min_y - 0.75), dxfattribs={"layer": "A-TEXT-DIMS"})
+add_cad_text(f"OVERALL WIDTH = {ov_w:.2f} m", ((min_x + max_x) / 2 - 1.5, min_y - 1.12), h=0.20)
+add_cad_text(f"OVERALL DEPTH = {ov_d:.2f} m", (max_x + 0.45, (min_y + max_y) / 2), h=0.20)
 
 for idx, (cx, cy) in enumerate(all_cols, 1):
     msp.add_lwpolyline(((cx - footing_size / 2, cy - footing_size / 2), (cx + footing_size / 2, cy - footing_size / 2), (cx + footing_size / 2, cy + footing_size / 2), (cx - footing_size / 2, cy + footing_size / 2)), close=True, dxfattribs={"layer": "S-FOOTINGS"})
@@ -311,16 +326,34 @@ for idx, (cx, cy) in enumerate(all_cols, 1):
     msp.add_lwpolyline(c_pts, close=True, dxfattribs={"layer": "S-COLS"})
     hatch = msp.add_hatch(color=1, dxfattribs={"layer": "S-COLS"})
     hatch.paths.add_polyline_path(c_pts, is_closed=True)
-    ct = msp.add_text(f"C{idx}", dxfattribs={"height": 0.13, "layer": "A-TEXT-DIMS"})
-    ct.dxf.insert = (cx + col_w * 0.8, cy + col_d * 0.8)
+    add_cad_text(f"C{idx}", (cx + col_w * 0.85, cy + col_d * 0.85), h=0.13)
 
-leg_x, leg_y = max_x + 0.5, max_y - 0.5
-msp.add_lwpolyline(((leg_x, leg_y - 2.4), (leg_x + 4.2, leg_y - 2.4), (leg_x + 4.2, leg_y + 0.3), (leg_x, leg_y + 0.3)), close=True, dxfattribs={"layer": "A-TEXT-DIMS"})
-msp.add_text("STRUCTURAL SCHEDULE (IS 456)", dxfattribs={"height": 0.18, "layer": "A-TEXT-DIMS"}).dxf.insert = (leg_x + 0.2, leg_y)
-msp.add_text(f"COLUMNS (C1-C{n_cols}): {int(col_w * 1000)}x{int(col_d * 1000)} mm", dxfattribs={"height": 0.15, "layer": "A-TEXT-DIMS"}).dxf.insert = (leg_x + 0.2, leg_y - 0.5)
-msp.add_text(f"FOOTINGS: {footing_size:.2f}m x {footing_size:.2f}m PAD", dxfattribs={"height": 0.15, "layer": "A-TEXT-DIMS"}).dxf.insert = (leg_x + 0.2, leg_y - 1.0)
-msp.add_text(f"CONCRETE GRADE: {g_tag}", dxfattribs={"height": 0.15, "layer": "A-TEXT-DIMS"}).dxf.insert = (leg_x + 0.2, leg_y - 1.5)
-msp.add_text("MAIN STEEL: Fe550D TMT", dxfattribs={"height": 0.15, "layer": "A-TEXT-DIMS"}).dxf.insert = (leg_x + 0.2, leg_y - 2.0)
+tbl_x = max_x + 1.4
+col_sched_rows = (
+    ("COLUMN & FOOTING SCHEDULE", "", ""),
+    ("MARK / ID", "SIZE / DIM", "REINFORCEMENT"),
+    (f"C1 - C{n_cols}", f"{int(col_w*1000)}x{int(col_d*1000)} mm", "6-16# Fe550D + 8# Ties"),
+    (f"F1 - F{n_cols}", f"{footing_size:.2f}x{footing_size:.2f} m", "12# @ 150 c/c Both Ways"),
+    ("PLINTH BEAM", "230 x 450 mm", "4-12# Top & Bottom"),
+    ("CONCRETE", f"{g_tag} Grade", "IS 456:2000 Compliant"),
+)
+draw_cad_table(tbl_x, max_y + 1.4, (1.6, 1.8, 2.5), col_sched_rows)
+
+room_tbl_rows = [("ROOM SCHEDULE", "DIMENSIONS", "AREA (m2)")]
+for _, r in df.iterrows():
+    rw, rd = float(r.get("W")), float(r.get("D"))
+    room_tbl_rows.append((str(r.get("Room")).upper()[:14], f"{rw:.2f} x {rd:.2f} m", f"{rw*rd:.2f}"))
+room_tbl_rows.append(("TOTAL CARPET AREA", "-", f"{area:.2f} m2"))
+draw_cad_table(tbl_x, max_y - 1.8, (2.3, 1.9, 1.7), room_tbl_rows)
+
+title_rows = (
+    ("SKETCH2CAD-IS PRO - STRUCTURAL FRAMING PLAN", ""),
+    ("PROJECT", f"G+{n_fl-1} Residential Building"),
+    ("DESIGN CODE", "IS 456:2000 & IS 1200"),
+    ("ENGINEERED BY", "ANUSRI R (B.E. Civil, SKCET)"),
+)
+draw_cad_table(tbl_x, min_y + 1.3, (2.2, 3.7), title_rows, row_h=0.42)
+msp.add_lwpolyline(((min_x - 2.2, min_y - 1.6), (tbl_x + 6.3, min_y - 1.6), (tbl_x + 6.3, max_y + 2.1), (min_x - 2.2, max_y + 2.1)), close=True, dxfattribs={"layer": "A-TITLE-BLOCK"})
 
 dxf_s = io.StringIO()
 doc.write(dxf_s)
@@ -334,31 +367,3 @@ with pd.ExcelWriter(xlsx_b, engine="openpyxl") as writer:
         ("3_Abstract_of_Cost", abs_df, "ABSTRACT OF ESTIMATED COST (TN PWD SCHEDULE OF RATES)"),
     )
     thin = Side(border_style="thin", color="CBD5E1")
-    bdr = Border(left=thin, right=thin, top=thin, bottom=thin)
-    for s_name, s_df, title_txt in sheets:
-        s_df.to_excel(writer, sheet_name=s_name, index=False, startrow=3)
-        ws = writer.sheets[s_name]
-        ws["A1"] = title_txt
-        ws["A1"].font = Font(bold=True, size=12, color="0F172A")
-        ws["A2"] = f"Project: Residential Building (G+{n_fl-1}) | Concrete: {g_tag} | Steel: Fe550D | Prepared by: Anusri R (B.E. Civil, SKCET)"
-        ws["A2"].font = Font(italic=True, size=9, color="475569")
-        for cell in ws[4]:
-            cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor="1E293B")
-            cell.alignment = Alignment(horizontal="center", vertical="center")
-        for row in ws.iter_rows(min_row=4, max_row=ws.max_row, min_col=1, max_col=ws.max_column):
-            for c in row:
-                c.border = bdr
-                if c.row > 4 and isinstance(c.value, (int, float)) and c.column >= 6:
-                    c.number_format = "#,##0.00"
-        for col in ws.columns:
-            max_len = max((len(str(cell.value or "")) for cell in col if cell.row >= 4), default=12)
-            ws.column_dimensions[col[0].column_letter].width = max(max_len + 4, 14)
-
-st.markdown("---")
-dl1, dl2 = st.columns(2)
-with dl1:
-    st.download_button("📥 Download Clean AutoCAD File (.DXF)", data=dxf_bytes, file_name="Sketch2CAD_IS_PRO_Clean.dxf", mime="application/dxf", type="primary", use_container_width=True)
-with dl2:
-    st.download_button("📊 Download Client-Ready QS Excel (.XLSX)", data=xlsx_b.getvalue(), file_name="Sketch2CAD_IS_PRO_QS_Estimate.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
-
